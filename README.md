@@ -1,4 +1,14 @@
 
+[README_ORIGINAL](README.orig)
+
+
+This is a quick and dirty adaptation of code, done with the help of AI.
+
+## Thanks to Natalia-Alexandrova for his [project](https://github.com/Natalia-Alexandrova/OCR-paddle-onnx).
+
+
+
+
 дело происходит на Windows 11
  устанавливаем:
 ~~~
