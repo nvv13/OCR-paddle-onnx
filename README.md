@@ -2,13 +2,31 @@
 дело происходит на Windows 11
  устанавливаем:
 ~~~
-VC_redist.x64.exe
-python-3.14.2-amd64.exe в C:\Python3
+может понадобится для onnxruntime.dll, поставить VC_redist
+[VC_redist.x64.exe](https://aka.ms/vc14/vc_redist.x64.exe)
+или
+[vc_redist.x86.exe](https://aka.ms/vc14/vc_redist.x86.exe)
+
+
+ставим
+[python-3.14.2-amd64.exe](https://www.python.org/ftp/python/3.14.2/python-3.14.2-amd64.exe)
+или
+[python-3.14.2.exe](https://www.python.org/ftp/python/3.14.2/python-3.14.2.exe)
+  в C:\Python3
+
 
 C:\Python3\Scripts\pip.exe install -r requirements.txt
 C:\Python3\Scripts\pip.exe install flask
-C:\Python3\python.exe -m pip install --upgrade pip
 ~~~
+
+
+на Linux
+~~~
+pip install -r requirements.txt
+pip install flask
+~~~
+
+
 
 
 проверка ocr_pipeline.py
