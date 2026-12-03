@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCR Paddle ONNX</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0; background: #f5f7fa; color: #1e293b;
+  }
+  .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 1.5rem; margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: #fff; border-radius: 12px; padding: 20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .card h2 { font-size: 1.05rem; margin: 0 0 16px; }
+  .dropzone {
+    border: 2px dashed #cbd5e1; border-radius: 8px;
+    padding: 40px 20px; text-align: center; cursor: pointer;
+    transition: all .2s; background: #fafbfc;
+  }
+  .dropzone:hover, .dropzone.dragover { border-color: #3b82f6; background: #eff6ff; }
+  .dropzone.has-file { border-style: solid; border-color: #10b981;
+                        background: #ecfdf5; padding: 10px; }
+  .preview-img { max-width: 100%; max-height: 320px; border-radius: 6px; }
+  input[type="file"] { display: none; }
+  .options { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; align-items: center; }
+  .options label { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
+  .options input[type="number"] {
+    width: 80px; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 6px;
+  }
+  button {
+    background: #3b82f6; color: #fff; border: none;
+    padding: 10px 20px; border-radius: 8px; font-size: .95rem;
+    cursor: pointer; font-weight: 500; transition: background .2s;
+  }
+  button:hover:not(:disabled) { background: #2563eb; }
+  button:disabled { background: #94a3b8; cursor: not-allowed; }
+  button.secondary { background: #e2e8f0; color: #1e293b; }
+  button.secondary:hover { background: #cbd5e1; }
+  .tabs {
+    display: flex; gap: 4px; margin-bottom: 12px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .tab {
+    padding: 8px 16px; cursor: pointer; border: none; background: none;
+    font-size: .9rem; color: #64748b;
+    border-bottom: 2px solid transparent; border-radius: 0;
+  }
+  .tab.active { color: #3b82f6; border-bottom-color: #3b82f6; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+  pre {
+    background: #f8fafc; padding: 16px; border-radius: 8px;
+    overflow: auto; font-size: .85rem; line-height: 1.5;
+    max-height: 520px; margin: 0;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  table th, table td { border: 1px solid #e2e8f0; padding: 6px 10px; text-align: left; }
+  table th { background: #f1f5f9; font-weight: 600; }
+  .status { font-size: .85rem; color: #64748b; margin-top: 12px; }
+  .error {
+    background: #fef2f2; color: #b91c1c; padding: 12px;
+    border-radius: 8px; margin-top: 12px;
+  }
+  .meta {
+    display: flex; gap: 16px; flex-wrap: wrap;
+    font-size: .85rem; color: #64748b; margin-bottom: 12px;
+  }
+  .spinner {
+    display: inline-block; width: 16px; height: 16px;
+    border: 2px solid #ffffff40; border-top-color: #fff;
+    border-radius: 50%; animation: spin .6s linear infinite;
+    margin-right: 6px; vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📄 OCR Paddle ONNX</h1>
+
+  <div class="grid">
+    <!-- ЛЕВАЯ КОЛОНКА -->
+    <div class="card">
+      <h2>1. Загрузите изображение</h2>
+
+      <div class="dropzone" id="dropzone">
+        <div id="dropHint">
+          <p style="margin:0 0 8px;font-size:1.6rem;">📁</p>
+          <p style="margin:0;">Перетащите файл или нажмите</p>
+          <p style="margin:8px 0 0;font-size:.8rem;color:#94a3b8;">
+            PNG, JPG, BMP, TIFF, WEBP
+          </p>
+        </div>
+        <img id="preview" class="preview-img" style="display:none;" alt="preview">
+      </div>
+      <input type="file" id="fileInput" accept="image/*">
+
+      <div class="options">
+        <label><input type="checkbox" id="tableMode"> Табличный режим</label>
+        <label>Det size: <input type="number" id="detSize" value="960" min="32" step="32"></label>
+        <label>Y-порог: <input type="number" id="yThresh" value="10" min="1" step="1"></label>
+      </div>
+
+      <div style="margin-top:16px;display:flex;gap:8px;">
+        <button id="runBtn" disabled>🔍 Распознать</button>
+        <button id="resetBtn" class="secondary" style="display:none;">Сброс</button>
+      </div>
+
+      <div id="status" class="status"></div>
+    </div>
+
+    <!-- ПРАВАЯ КОЛОНКА -->
+    <div class="card">
+      <h2>2. Результат</h2>
+
+      <div id="resultEmpty" style="color:#94a3b8;text-align:center;padding:40px 0;">
+        Здесь появится распознанный текст
+      </div>
+
+      <div id="resultBox" style="display:none;">
+        <div class="meta" id="meta"></div>
+
+	<div id="tabsBar" style="display:none;justify-content:space-between;align-items:center;margin-bottom:12px;">
+	  <div class="tabs" style="margin-bottom:0;">
+	    <button class="tab active" data-tab="text">Текст</button>
+	    <button class="tab" data-tab="table" id="tableTabBtn">Таблица</button>
+	    <button class="tab" data-tab="json">JSON</button>
+	  </div>
+	  <button id="csvBtn" class="secondary"
+	          style="display:none;padding:6px 14px;font-size:.85rem;white-space:nowrap;">
+	    ⬇ Скачать CSV
+	  </button>
+	</div>
+
+        <div class="tab-content active" id="tab-text"><pre id="outText"></pre></div>
+        <div class="tab-content" id="tab-table"><div id="outTable"></div></div>
+        <div class="tab-content" id="tab-json"><pre id="outJson"></pre></div>
+      </div>
+
+      <div id="errorBox" class="error" style="display:none;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let currentFile = null;
+
+let lastRows = [];
+
+function csvEscape(v) {
+  const s = String(v ?? '');
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function downloadCsv(rows) {
+  const csv = '\uFEFF' + rows.map(r => r.map(csvEscape).join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  a.href = url;
+  a.download = `ocr_table_${ts}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+$('csvBtn').addEventListener('click', () => {
+  if (lastRows.length) downloadCsv(lastRows);
+});
+// --- Загрузка файла ----------------------------------------------------
+const dropzone = $('dropzone');
+dropzone.addEventListener('click', () => $('fileInput').click());
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault(); dropzone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+$('fileInput').addEventListener('change', e => {
+  if (e.target.files.length) handleFile(e.target.files[0]);
+});
+
+function handleFile(file) {
+  if (!file.type.startsWith('image/')) { alert('Нужно изображение'); return; }
+  currentFile = file;
+  $('preview').src = URL.createObjectURL(file);
+  $('preview').style.display = 'block';
+  $('dropHint').style.display = 'none';
+  dropzone.classList.add('has-file');
+  $('runBtn').disabled = false;
+  $('resetBtn').style.display = 'inline-block';
+  $('status').textContent = `Выбран: ${file.name} (${(file.size/1024).toFixed(1)} KB)`;
+}
+
+$('resetBtn').addEventListener('click', () => {
+  currentFile = null;
+  $('fileInput').value = '';
+  $('preview').src = '';
+  $('preview').style.display = 'none';
+  $('dropHint').style.display = 'block';
+  dropzone.classList.remove('has-file');
+  $('runBtn').disabled = true;
+  $('resetBtn').style.display = 'none';
+  $('status').textContent = '';
+  $('resultBox').style.display = 'none';
+  $('resultEmpty').style.display = 'block';
+  $('errorBox').style.display = 'none';
+});
+
+// --- Запуск OCR --------------------------------------------------------
+$('runBtn').addEventListener('click', async () => {
+  if (!currentFile) return;
+
+  $('runBtn').disabled = true;
+  $('runBtn').innerHTML = '<span class="spinner"></span>Обработка...';
+  $('status').textContent = 'Идёт распознавание...';
+  $('errorBox').style.display = 'none';
+  $('resultEmpty').style.display = 'none';
+  $('resultBox').style.display = 'none';
+
+  const fd = new FormData();
+  fd.append('image', currentFile);
+  fd.append('table_mode', $('tableMode').checked);
+  fd.append('det_size', $('detSize').value);
+  fd.append('y_thresh', $('yThresh').value);
+
+  try {
+    const resp = await fetch('/api/ocr', { method: 'POST', body: fd });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'Ошибка сервера');
+    renderResult(data);
+    $('status').textContent = `Готово за ${data.infer_time} с`;
+  } catch (err) {
+    $('errorBox').textContent = '⚠ ' + err.message;
+    $('errorBox').style.display = 'block';
+    $('resultEmpty').style.display = 'block';
+    $('status').textContent = '';
+  } finally {
+    $('runBtn').disabled = false;
+    $('runBtn').textContent = '🔍 Распознать';
+  }
+});
+
+// --- Отрисовка ---------------------------------------------------------
+function renderResult(data) {
+  $('meta').innerHTML = `
+    <span>⏱ ${data.infer_time} с</span>
+    <span>📐 ${data.image_size[0]}×${data.image_size[1]}</span>
+    <span>📄 ${data.num_blocks} блоков</span>
+  `;
+  $('outText').textContent = data.full_text || '(пусто)';
+
+  if (data.rows && data.rows.length) {
+    $('tableTabBtn').style.display = 'inline-block';
+    const maxCols = Math.max(...data.rows.map(r => r.length));
+    let html = '<table>';
+    data.rows.forEach((row, i) => {
+      html += '<tr>';
+      for (let c = 0; c < maxCols; c++) {
+        const cell = escapeHtml(row[c] || '');
+        html += i === 0 ? `<th>${cell}</th>` : `<td>${cell}</td>`;
+      }
+      html += '</tr>';
+    });
+    html += '</table>';
+    $('outTable').innerHTML = html;
+  } else {
+    $('tableTabBtn').style.display = 'none';
+    $('outTable').innerHTML =
+      '<p style="color:#94a3b8;">Табличный режим отключён или таблица не найдена.</p>';
+  }
+
+  // JSON без превью (чтобы не раздувать)
+  const { preview, ...rest } = data;
+  $('outJson').textContent = JSON.stringify(rest, null, 2);
+
+  lastRows = data.rows || [];
+  $('csvBtn').style.display = lastRows.length ? 'inline-block' : 'none';
+
+  $('tabsBar').style.display = 'flex';
+  $('resultBox').style.display = 'block';
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+
+// --- Вкладки -----------------------------------------------------------
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    tab.classList.add('active');
+    $('tab-' + tab.dataset.tab).classList.add('active');
+  });
+});
+</script>
+</body>
+</html>
