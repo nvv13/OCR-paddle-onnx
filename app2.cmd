@@ -10,6 +10,7 @@ REM  --dict onnx_models\rec\eslav_dict.txt
 
 echo 'Запускаем app2.py'
 start C:\Python3\python app2.py
+timeout 3
 echo 'Открываем http://127.0.0.1:5000/'
 start http://127.0.0.1:5000/
 
